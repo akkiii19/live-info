@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Live Info</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+  <header class="header"><span class="logo">&#9834; Live Info</span></header>
+
+  <div class="layout">
+    <aside class="sidebar">
+      <p class="section-label">お気に入り</p>
+      <div id="fav-list"></div>
+      <div class="row">
+        <input type="text" id="add-input" placeholder="アーティスト名・フェス名を追加">
+        <button id="add-btn" aria-label="追加">＋</button>
+      </div>
+      <div class="sidebar-bottom">
+        <button id="settings-toggle" class="ghost-btn">設定</button>
+        <div id="settings-panel" class="settings-panel hidden">
+          <label class="field-label" for="apikey-input">Gemini APIキー</label>
+          <input type="password" id="apikey-input" placeholder="AIza...">
+          <button id="apikey-save">保存</button>
+          <p class="help-text">Google AI Studioで取得したキーを入力してください</p>
+        </div>
+      </div>
+    </aside>
+
+    <main class="main">
+      <div class="toolbar">
+        <div class="search-box">
+          <input type="text" id="search-input" placeholder="アーティスト名・フェス名・ジャンルで検索">
+          <button id="search-btn" aria-label="検索">検索</button>
+        </div>
+      </div>
+      <div class="filter-row">
+        <p id="filter-label" class="filter-label">表示中: ALL</p>
+        <button id="refresh-btn" class="primary-btn">更新</button>
+      </div>
+      <div id="status-msg" class="status-msg hidden"></div>
+      <div id="view-list" class="view"></div>
+    </main>
+
+    <section class="mobile-only mobile-view" id="mobile-favorites">
+      <p class="section-label">お気に入り</p>
+      <div class="row">
+        <input type="text" id="add-input-m" placeholder="アーティスト名・フェス名を追加">
+        <button id="add-btn-m" aria-label="追加">＋</button>
+      </div>
+      <div id="fav-list-m"></div>
+    </section>
+
+    <section class="mobile-only mobile-view" id="mobile-search">
+      <div class="search-box">
+        <input type="text" id="search-input-m" placeholder="アーティスト名・フェス名・ジャンルで検索">
+        <button id="search-btn-m" aria-label="検索">検索</button>
+      </div>
+      <div id="status-msg-m" class="status-msg hidden"></div>
+      <div id="search-results-m" class="view"></div>
+    </section>
+
+    <section class="mobile-only mobile-view" id="mobile-settings">
+      <p class="section-label">設定</p>
+      <label class="field-label" for="apikey-input-m">Gemini APIキー</label>
+      <input type="password" id="apikey-input-m" placeholder="AIza...">
+      <button id="apikey-save-m">保存</button>
+      <p class="help-text">Google AI Studioで取得したキーを入力してください</p>
+    </section>
+  </div>
+
+  <nav class="bottom-nav mobile-only">
+    <button class="nav-btn active" data-mview="home">ホーム</button>
+    <button class="nav-btn" data-mview="favorites">お気に入り</button>
+    <button class="nav-btn" data-mview="search">検索</button>
+    <button class="nav-btn" data-mview="settings">設定</button>
+  </nav>
+</div>
+<script src="app.js"></script>
+</body>
+</html>
