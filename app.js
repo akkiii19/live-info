@@ -360,7 +360,9 @@ function setupSettings(sfx){
   document.getElementById('fb-config-save-'+sfx).addEventListener('click',function(){
     try{
       var raw=document.getElementById('fb-config-'+sfx).value.trim();
-      var cfg=JSON.parse(raw);
+      // JSオブジェクト形式(キーにクォートなし)もJSON形式もどちらも受け付ける
+      var normalized=raw.replace(/([{,]\s*)([a-zA-Z_][a-zA-Z0-9_]*)\s*:/g,'$1"$2":');
+      var cfg=JSON.parse(normalized);
       setFbConfig(cfg);
       initFirebase(cfg);
       updateLoginAreas();
