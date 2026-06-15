@@ -180,3 +180,20 @@ button:disabled{opacity:.5;cursor:default;}
 @media(min-width:769px){.mobile-only{display:none !important;}}
 
 select{background:var(--bg-input);border:1px solid var(--border);color:var(--text);border-radius:var(--radius);padding:8px 11px;font-size:14px;font-family:var(--font);width:100%;cursor:pointer;margin-bottom:4px;}
+
+/* ---- fav row with edit ---- */
+.fav-row{display:flex;align-items:center;gap:2px;}
+.fav-row .fav-item{flex:1;}
+.fav-edit-btn{background:none;border:none;color:var(--text-tertiary);font-size:12px;padding:4px 6px;cursor:pointer;border-radius:6px;flex-shrink:0;}
+.fav-edit-btn:hover,.fav-edit-btn.active{background:var(--info-soft);color:var(--info);}
+.fav-remove-btn{background:none;border:none;color:var(--text-tertiary);font-size:12px;padding:4px 6px;cursor:pointer;border-radius:6px;flex-shrink:0;}
+.fav-remove-btn:hover{color:var(--accent);background:var(--accent-dim);}
+.info-dot{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--info);margin-left:5px;vertical-align:middle;}
+.fav-edit-panel{padding:8px;margin:2px 0 4px;background:var(--bg-hover);border-radius:var(--radius);display:flex;flex-direction:column;gap:5px;}
+.fav-edit-panel input{font-size:12px;padding:6px 8px;}
+.edit-save-btn{font-size:12px;padding:6px 10px;}
+
+/* ---- settings extras ---- */
+.checkbox-label{display:flex;align-items:center;gap:7px;font-size:13px;color:var(--text-secondary);padding:3px 0;cursor:pointer;}
+.checkbox-label input[type=checkbox]{width:15px;height:15px;cursor:pointer;flex-shrink:0;}
+select{background:var(--bg-input);border:1px solid var(--border);color:var(--text);border-radius:var(--radius);padding:8px 11px;font-size:14px;font-family:var(--font);width:100%;cursor:pointer;margin-bottom:4px;}
