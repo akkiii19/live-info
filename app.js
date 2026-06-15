@@ -4,8 +4,9 @@
 // ============================================================
 // STATE
 // ============================================================
-var ST={FAV:'li_fav',KEY:'li_apikey',CACHE:'li_cache',SEL:'li_sel',FB:'li_fb'};
-var MODEL='gemini-2.5-flash';
+var ST={FAV:'li_fav',KEY:'li_apikey',CACHE:'li_cache',SEL:'li_sel',FB:'li_fb',MODEL:'li_model'};
+var MODELS=['gemini-3.5-flash','gemini-3-flash-preview','gemini-3.1-flash-lite','gemini-2.5-pro','gemini-2.5-flash','gemini-2.5-flash-lite'];
+var MODEL=localStorage.getItem('li_model')||'gemini-2.5-flash';
 var favorites=loadJSON(ST.FAV,['アーティストA','アーティストB']);
 var selected=localStorage.getItem(ST.SEL)||'ALL';
 var cache=loadJSON(ST.CACHE,{});
@@ -318,9 +319,13 @@ function hideStatus(id){var el=document.getElementById(id);if(el)el.classList.ad
 // SETTINGS
 // ============================================================
 function buildSettingsHTML(sfx){
+  var modelOptions=MODELS.map(function(m){return '<option value="'+m+'"'+(m===MODEL?' selected':'')+'>'+m+'</option>';}).join('');
   return '<p class="settings-title">Gemini APIキー</p>'
     +'<input type="password" id="apikey-'+sfx+'" placeholder="AIza...">'
     +'<button class="full-btn" id="apikey-save-'+sfx+'">保存</button>'
+    +'<p class="settings-title">使用モデル</p>'
+    +'<select id="model-select-'+sfx+'">'+modelOptions+'</select>'
+    +'<button class="full-btn" id="model-save-'+sfx+'">モデルを変更</button>'
     +'<hr class="settings-divider">'
     +'<p class="settings-title">デバイス間同期 (Firebase)</p>'
     +'<p class="help-text">Firebase ConsoleのWebアプリ設定から<br>firebaseConfig の {} 内の内容をそのまま貼り付けてください</p>'
@@ -369,6 +374,12 @@ function setupSettings(sfx){
       var b=document.getElementById('fb-config-save-'+sfx);
       b.textContent='設定しました ✓';setTimeout(function(){b.textContent='Firebaseを設定する';},1500);
     }catch(e){alert('JSON形式が正しくありません: '+e.message);}
+  });
+  document.getElementById('model-save-'+sfx).addEventListener('click',function(){
+    MODEL=document.getElementById('model-select-'+sfx).value;
+    localStorage.setItem(ST.MODEL,MODEL);
+    var b=document.getElementById('model-save-'+sfx);
+    b.textContent='変更しました ✓';setTimeout(function(){b.textContent='モデルを変更';},1500);
   });
   updateLoginAreas();
 }
