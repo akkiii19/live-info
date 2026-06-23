@@ -197,3 +197,35 @@ select{background:var(--bg-input);border:1px solid var(--border);color:var(--tex
 .checkbox-label{display:flex;align-items:center;gap:7px;font-size:13px;color:var(--text-secondary);padding:3px 0;cursor:pointer;}
 .checkbox-label input[type=checkbox]{width:15px;height:15px;cursor:pointer;flex-shrink:0;}
 select{background:var(--bg-input);border:1px solid var(--border);color:var(--text);border-radius:var(--radius);padding:8px 11px;font-size:14px;font-family:var(--font);width:100%;cursor:pointer;margin-bottom:4px;}
+
+/* ---- status filter bar ---- */
+#status-filter-bar{display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap;}
+.sfbtn{border:0.5px solid var(--border);background:none;border-radius:999px;padding:5px 13px;font-size:13px;font-family:var(--font);cursor:pointer;color:var(--text-secondary);}
+.sfbtn:hover{background:var(--bg-hover);}
+.sfbtn.active{background:var(--bg-input);color:var(--text);font-weight:500;}
+
+/* ---- result right area ---- */
+.result-right{display:flex;align-items:center;gap:5px;flex-shrink:0;}
+.sbtn{border:0.5px solid var(--border);background:none;border-radius:var(--radius);padding:2px 5px;font-size:12px;font-family:var(--font);cursor:pointer;color:var(--text-tertiary);white-space:nowrap;min-width:72px;text-align:center;}
+.sbtn:hover{background:var(--bg-hover);}
+.sbtn.ki.active{background:#3a2800;color:#f0c060;border-color:#f0c060;font-weight:500;}
+.sbtn.yo.active{background:#002040;color:#85b7eb;border-color:#85b7eb;font-weight:500;}
+.sbtn.ka.active{background:#0d2200;color:#97c459;border-color:#97c459;font-weight:500;}
+.divider-v{width:1px;height:16px;background:var(--border);flex-shrink:0;}
+.gcal-icon{font-size:14px;text-decoration:none;padding:2px 1px;line-height:1;display:flex;align-items:center;opacity:.6;}
+.gcal-icon:hover{opacity:1;}
+.result-link{color:var(--text-tertiary);text-decoration:none;font-size:12px;white-space:nowrap;}
+.result-link:hover{color:var(--info);}
+.result-link-placeholder{width:36px;display:inline-block;}
+
+/* ---- calendar legend ---- */
+.cal-legend{display:flex;gap:10px;margin-bottom:10px;flex-wrap:wrap;}
+.cal-legend-item{font-size:11px;border-radius:4px;padding:2px 7px;}
+.cal-badge{display:block;font-size:10px;border-radius:3px;padding:1px 4px;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.ev-ki{background:#3a2800;color:#f0c060;}
+.ev-yo{background:#002040;color:#85b7eb;}
+.ev-ka{background:#0d2200;color:#97c459;}
+
+/* ---- ics export btn ---- */
+.export-ics-btn{margin-top:12px;background:none;border:0.5px solid var(--border);color:var(--text-secondary);border-radius:var(--radius);padding:7px 14px;font-size:13px;font-family:var(--font);cursor:pointer;}
+.export-ics-btn:hover{background:var(--bg-hover);}
