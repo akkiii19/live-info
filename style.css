@@ -229,3 +229,17 @@ select{background:var(--bg-input);border:1px solid var(--border);color:var(--tex
 /* ---- ics export btn ---- */
 .export-ics-btn{margin-top:12px;background:none;border:0.5px solid var(--border);color:var(--text-secondary);border-radius:var(--radius);padding:7px 14px;font-size:13px;font-family:var(--font);cursor:pointer;}
 .export-ics-btn:hover{background:var(--bg-hover);}
+
+/* ---- スマホ: ステータスボタンを下行に移動 ---- */
+@media (max-width: 768px) {
+  .result-item{flex-wrap:wrap;align-items:flex-start;}
+  .result-right{
+    width:100%;
+    margin-top:6px;
+    padding-left:58px;
+    flex-wrap:wrap;
+    gap:4px;
+  }
+  .sbtn{min-width:0;font-size:11px;padding:3px 6px;}
+  .divider-v{display:none;}
+}
