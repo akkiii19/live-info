@@ -17,7 +17,7 @@ var STATUS_EMOJI={ki:'⭐',yo:'🎧',ka:'🎵'};
 var STATUS_LABEL={ki:'気になる',yo:'参加予定',ka:'参加'};
 var STATUS_CLS={ki:'ev-ki',yo:'ev-yo',ka:'ev-ka'};
 
-var favorites=loadJSON(ST.FAV,['アーティストA','アーティストB']);
+var favorites=loadJSON(ST.FAV,[]);
 var artistInfo=loadJSON(ST.ARTIST_INFO,{});
 var selectedTicketSites=loadJSON(ST.TICKET_SITES,[]);
 var domesticOnly=localStorage.getItem(ST.DOMESTIC)==='true';
@@ -58,9 +58,37 @@ function getFbConfig(){return loadJSON(ST.FB,null);}
 function setFbConfig(v){localStorage.setItem(ST.FB,JSON.stringify(v));}
 
 // ============================================================
-// EVENT STATUS/MEMO KEY
+// statusKey: 日付+アーティスト名のみ(タイトルは含めない)
 // ============================================================
-function statusKey(e){return (e.date||'')+'__'+(e.artist||e._fav||'')+'__'+(e.title||'');}
+function statusKey(e){return (e.date||'')+'__'+(e.artist||e._fav||'');}
+
+// 旧キー(date__artist__title形式)から新キーへマイグレーション
+function migrateKeys(){
+  var changed=false;
+  var newStatus={};
+  Object.keys(eventStatus).forEach(function(key){
+    var parts=key.split('__');
+    var newKey=parts.length>=2?parts[0]+'__'+parts[1]:key;
+    if(!newStatus[newKey]){newStatus[newKey]=eventStatus[key];if(newKey!==key)changed=true;}
+  });
+  var newMemo={};
+  Object.keys(eventMemo).forEach(function(key){
+    var parts=key.split('__');
+    var newKey=parts.length>=2?parts[0]+'__'+parts[1]:key;
+    if(!newMemo[newKey]){newMemo[newKey]=eventMemo[key];if(newKey!==key)changed=true;}
+  });
+  if(changed){eventStatus=newStatus;eventMemo=newMemo;saveEventStatus();saveEventMemo();}
+}
+
+// キャッシュの重複除去: 日付+アーティストが同じものは最初の1件だけ残す
+function deduplicateItems(items){
+  var seen={};
+  return (items||[]).filter(function(item){
+    var k=statusKey(item);
+    if(seen[k])return false;
+    seen[k]=true;return true;
+  });
+}
 
 // ============================================================
 // FIREBASE
@@ -94,6 +122,7 @@ function loadFavFromFirestore(){
       if(d.artistInfo){artistInfo=d.artistInfo;saveArtistInfo();}
       if(d.eventStatus){eventStatus=d.eventStatus;saveEventStatus();}
       if(d.eventMemo){eventMemo=d.eventMemo;saveEventMemo();}
+      migrateKeys();
       updateFavLists();updateMainView();
     }
   }).catch(console.error);
@@ -167,52 +196,50 @@ function dateParts(str){
   if(p.length<3)return{yr:'?',mon:'?',day:'?'};
   return{yr:p[0],mon:parseInt(p[1],10)+'月',day:String(parseInt(p[2],10))};
 }
+function fmtDate(str){
+  if(!str)return '';
+  var p=str.split('-');
+  return p.length>=3?p[0]+'年'+parseInt(p[1])+'月'+parseInt(p[2])+'日':'';
+}
 function combinedAll(){
   var all=[];
   favorites.forEach(function(name){var e=cache[name];if(e&&e.items)e.items.forEach(function(item){all.push(Object.assign({},item,{_fav:name}));});});
   return all.sort(function(a,b){return(a.date||'').localeCompare(b.date||'');});
 }
-
-// FIX1: getStatusOnlyList - ALLのとき全ステータス済みを返す
 function getStatusOnlyList(){
-  var items=[];
-  var seen={};
+  var items=[];var seen={};
   Object.keys(eventStatus).forEach(function(key){
     if(!eventStatus[key])return;
     var parts=key.split('__');
-    if(parts.length<3)return;
-    var date=parts[0],artist=parts[1],title=parts.slice(2).join('__');
-    // selected==='ALL'なら全部、それ以外はアーティストが一致するもの
+    if(parts.length<2)return;
+    var date=parts[0],artist=parts[1];
     if(selected!=='ALL'&&artist!==selected)return;
     if(seen[key])return;
     seen[key]=true;
-    items.push({date:date,artist:artist,title:title,source:'',_fav:artist,_statusOnly:true});
+    // キャッシュに同キーのアイテムがすでにあれば追加しない
+    var inCache=false;
+    var cacheItems=cache[artist]?cache[artist].items||[]:[];
+    for(var i=0;i<cacheItems.length;i++){if(statusKey(cacheItems[i])===key){inCache=true;break;}}
+    if(!inCache)items.push({date:date,artist:artist,title:'',source:'',_fav:artist,_statusOnly:true});
   });
   return items.sort(function(a,b){return(a.date||'').localeCompare(b.date||'');});
 }
-
 function getCurrentList(){
   if(selected==='ALL'){
-    var hasCached=favorites.some(function(n){return!!cache[n];});
-    var combined=hasCached?combinedAll():[];
-    // ステータス済みでキャッシュにないものを補完
-    var statusOnly=getStatusOnlyList();
-    var combinedKeys={};
-    combined.forEach(function(e){combinedKeys[statusKey(e)]=true;});
-    statusOnly.forEach(function(e){if(!combinedKeys[statusKey(e)])combined.push(e);});
+    var combined=favorites.some(function(n){return!!cache[n];})?combinedAll():[];
+    var extra=getStatusOnlyList();
+    var keys={};combined.forEach(function(e){keys[statusKey(e)]=true;});
+    extra.forEach(function(e){if(!keys[statusKey(e)])combined.push(e);});
     combined.sort(function(a,b){return(a.date||'').localeCompare(b.date||'');});
     return combined.length?combined:null;
   }
   var e=cache[selected];
   var items=e&&e.items?e.items.map(function(item){return Object.assign({},item,{_fav:selected});}):[];
-  // ステータス済みでキャッシュにないものを補完
-  var itemKeys={};
-  items.forEach(function(e){itemKeys[statusKey(e)]=true;});
-  getStatusOnlyList().forEach(function(e){if(!itemKeys[statusKey(e)])items.push(e);});
+  var keys={};items.forEach(function(e){keys[statusKey(e)]=true;});
+  getStatusOnlyList().forEach(function(e){if(!keys[statusKey(e)])items.push(e);});
   items.sort(function(a,b){return(a.date||'').localeCompare(b.date||'');});
   return items.length?items:null;
 }
-
 function gcalUrl(e){
   var d=(e.date||'').replace(/-/g,'');
   return 'https://calendar.google.com/calendar/render?action=TEMPLATE'
@@ -226,25 +253,20 @@ function gcalUrl(e){
 // ============================================================
 function exportIcs(){
   var items=[];
-  var list=getCurrentList()||[];
-  list.forEach(function(e){var k=statusKey(e);if(eventStatus[k])items.push(e);});
+  (getCurrentList()||[]).forEach(function(e){if(eventStatus[statusKey(e)])items.push(e);});
   if(!items.length){alert('ステータスを設定したイベントがありません');return;}
   var lines=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Live Info//JP'];
   items.forEach(function(e){
     var d=(e.date||'').replace(/-/g,'');
-    lines.push('BEGIN:VEVENT');
-    lines.push('UID:'+d+'-'+Math.random().toString(36).slice(2)+'@liveinfo');
-    lines.push('DTSTART;VALUE=DATE:'+d);
-    lines.push('DTEND;VALUE=DATE:'+d);
-    lines.push('SUMMARY:'+(e.artist||e._fav||'')+' / '+(e.title||''));
     var st=eventStatus[statusKey(e)];
-    lines.push('DESCRIPTION:'+STATUS_EMOJI[st]+' '+(STATUS_LABEL[st]||''));
-    lines.push('END:VEVENT');
+    lines.push('BEGIN:VEVENT','UID:'+d+'-'+Math.random().toString(36).slice(2)+'@liveinfo',
+      'DTSTART;VALUE=DATE:'+d,'DTEND;VALUE=DATE:'+d,
+      'SUMMARY:'+(e.artist||e._fav||'')+' / '+(e.title||''),
+      'DESCRIPTION:'+STATUS_EMOJI[st]+' '+(STATUS_LABEL[st]||''),'END:VEVENT');
   });
   lines.push('END:VCALENDAR');
   var blob=new Blob([lines.join('\r\n')],{type:'text/calendar'});
-  var a=document.createElement('a');
-  a.href=URL.createObjectURL(blob);a.download='liveinfo.ics';a.click();
+  var a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='liveinfo.ics';a.click();
 }
 
 // ============================================================
@@ -292,16 +314,11 @@ function bindFavClicks(container){
     });
   });
   container.querySelectorAll('.fav-edit-btn').forEach(function(btn){
-    btn.addEventListener('click',function(e){
-      e.stopPropagation();
-      editingArtist=(editingArtist===btn.dataset.edit)?null:btn.dataset.edit;
-      updateFavLists();
-    });
+    btn.addEventListener('click',function(e){e.stopPropagation();editingArtist=(editingArtist===btn.dataset.edit)?null:btn.dataset.edit;updateFavLists();});
   });
   container.querySelectorAll('.fav-remove-btn').forEach(function(btn){
     btn.addEventListener('click',function(e){
-      e.stopPropagation();
-      removeFavorite(btn.dataset.remove);
+      e.stopPropagation();removeFavorite(btn.dataset.remove);
       if(editingArtist===btn.dataset.remove)editingArtist=null;
       updateFavLists();updateMainView();
     });
@@ -319,8 +336,7 @@ function bindFavClicks(container){
         else if(f==='other1')info.other[1]=input.value.trim();
         else if(f==='other2')info.other[2]=input.value.trim();
       });
-      artistInfo[name]=info;saveArtistInfo();saveFavToFirestore();
-      editingArtist=null;updateFavLists();
+      artistInfo[name]=info;saveArtistInfo();saveFavToFirestore();editingArtist=null;updateFavLists();
     });
   });
 }
@@ -329,12 +345,10 @@ function bindFavClicks(container){
 // DRAG & DROP
 // ============================================================
 function bindDragDrop(container){
-  var wraps=container.querySelectorAll('.fav-wrap[draggable]');
-  wraps.forEach(function(wrap){
+  container.querySelectorAll('.fav-wrap[draggable]').forEach(function(wrap){
     wrap.addEventListener('dragstart',function(e){
       if(e.target.tagName==='INPUT'||e.target.tagName==='BUTTON'){e.preventDefault();return;}
-      dragIndex=parseInt(wrap.dataset.index);
-      setTimeout(function(){wrap.classList.add('dragging');},0);
+      dragIndex=parseInt(wrap.dataset.index);setTimeout(function(){wrap.classList.add('dragging');},0);
     });
     wrap.addEventListener('dragend',function(){
       wrap.classList.remove('dragging');
@@ -360,15 +374,16 @@ function bindDragDrop(container){
 }
 
 // ============================================================
-// RENDERING – MEMO PANEL
+// MEMO PANEL
 // ============================================================
 function renderMemoPanelHTML(key,memo){
   memo=memo||{};
-  return '<div class="memo-panel" data-mkey="'+esc(key)+'">'
-    +'<div class="memo-row"><label class="memo-label">チケット申込期間</label><input class="memo-input" data-field="ticketPeriod" placeholder="例: 6/1(日) 先着受付" value="'+esc(memo.ticketPeriod||'')+'"></div>'
-    +'<div class="memo-row"><label class="memo-label">抽選結果発表</label><input class="memo-input" data-field="lotteryResult" placeholder="例: 6/10(火) 発表" value="'+esc(memo.lotteryResult||'')+'"></div>'
-    +'<div class="memo-row"><label class="memo-label">チケット代金</label><input class="memo-input" data-field="price" placeholder="例: ¥7,800" value="'+esc(memo.price||'')+'"></div>'
-    +'<div class="memo-row"><label class="memo-label">メモ</label><input class="memo-input" data-field="note" placeholder="自由メモ" value="'+esc(memo.note||'')+'"></div>'
+  return '<div class="memo-panel">'
+    +'<div class="memo-row"><label class="memo-label">チケット申込開始日</label><input class="memo-input" type="date" data-field="ticketStart" value="'+esc(memo.ticketStart||'')+'"></div>'
+    +'<div class="memo-row"><label class="memo-label">チケット申込終了日</label><input class="memo-input" type="date" data-field="ticketEnd" value="'+esc(memo.ticketEnd||'')+'"></div>'
+    +'<div class="memo-row"><label class="memo-label">抽選結果発表日</label><input class="memo-input" type="date" data-field="announceDate" value="'+esc(memo.announceDate||'')+'"></div>'
+    +'<div class="memo-row"><label class="memo-label">チケット代金</label><input class="memo-input" type="text" data-field="price" placeholder="例: ¥7,800" value="'+esc(memo.price||'')+'"></div>'
+    +'<div class="memo-row"><label class="memo-label">メモ</label><input class="memo-input" type="text" data-field="note" placeholder="自由メモ" value="'+esc(memo.note||'')+'"></div>'
     +'<button class="memo-save-btn" data-mkey="'+esc(key)+'">保存</button>'
     +'</div>';
 }
@@ -385,11 +400,9 @@ function bindMemoPanels(container){
   });
   container.querySelectorAll('.memo-toggle-btn').forEach(function(btn){
     btn.addEventListener('click',function(){
-      var key=btn.dataset.mkey;
-      openMemoKey=openMemoKey===key?null:key;
-      // re-render only the list area
-      var listEl=document.getElementById(btn.dataset.container||'view-list');
-      var items=searchActive?searchResults.map(function(item){return Object.assign({},item,{_fav:item.artist||searchQuery});}):getCurrentList();
+      openMemoKey=openMemoKey===btn.dataset.mkey?null:btn.dataset.mkey;
+      var items=searchActive?searchResults.map(function(i){return Object.assign({},i,{_fav:i.artist||searchQuery});}):getCurrentList();
+      var listEl=document.getElementById('view-list');
       if(listEl){listEl.innerHTML=renderResultsHTML(items);bindStatusBtns(listEl);}
     });
   });
@@ -407,21 +420,25 @@ function renderResultsHTML(items){
     var key=statusKey(e);
     var st=eventStatus[key]||null;
     var memo=eventMemo[key]||{};
-    var hasMemo=memo.ticketPeriod||memo.lotteryResult||memo.price||memo.note;
+    var hasMemo=memo.ticketStart||memo.ticketEnd||memo.announceDate||memo.price||memo.note;
     var isMemoOpen=openMemoKey===key;
     var link=e.source?'<a class="result-link" href="'+esc(e.source)+'" target="_blank" rel="noopener">詳細 ↗</a>':'';
-    var memoSummary=hasMemo&&!isMemoOpen
-      ?'<div class="memo-summary">'
-        +(memo.ticketPeriod?'<span>🎟 '+esc(memo.ticketPeriod)+'</span>':'')
-        +(memo.lotteryResult?'<span>🎰 '+esc(memo.lotteryResult)+'</span>':'')
-        +(memo.price?'<span>💴 '+esc(memo.price)+'</span>':'')
-        +(memo.note?'<span>📝 '+esc(memo.note)+'</span>':'')
-        +'</div>':''
+    var memoSummary='';
+    if(hasMemo&&!isMemoOpen){
+      memoSummary='<div class="memo-summary">';
+      if(memo.ticketStart||memo.ticketEnd){
+        memoSummary+='<span>🎟 申込: '+(memo.ticketStart?fmtDate(memo.ticketStart):'?')+' 〜 '+(memo.ticketEnd?fmtDate(memo.ticketEnd):'?')+'</span>';
+      }
+      if(memo.announceDate)memoSummary+='<span>📣 発表: '+fmtDate(memo.announceDate)+'</span>';
+      if(memo.price)memoSummary+='<span>💴 '+esc(memo.price)+'</span>';
+      if(memo.note)memoSummary+='<span>📝 '+esc(memo.note)+'</span>';
+      memoSummary+='</div>';
+    }
     return '<div class="result-item">'
       +'<div class="date-badge"><div class="yr">'+d.yr+'</div><div class="mon">'+d.mon+'</div><div class="day">'+d.day+'</div></div>'
       +'<div class="result-info">'
       +'<p class="artist">'+esc(e.artist||e._fav||'')+'</p>'
-      +'<p class="title">'+esc(e.title||'')+'</p>'
+      +'<p class="title">'+esc(e.title||'')+(e._statusOnly?'<span class="status-only-tag"> (キャッシュ外)</span>':'')+'</p>'
       +memoSummary
       +(isMemoOpen?renderMemoPanelHTML(key,memo):'')
       +'</div>'
@@ -430,14 +447,13 @@ function renderResultsHTML(items){
       +'<button class="sbtn yo'+(st==='yo'?' active':'')+'" data-key="'+esc(key)+'" data-s="yo">🎧参加予定</button>'
       +'<button class="sbtn ka'+(st==='ka'?' active':'')+'" data-key="'+esc(key)+'" data-s="ka">🎵参加</button>'
       +'<div class="divider-v"></div>'
-      +'<button class="memo-toggle-btn'+(isMemoOpen?' active':hasMemo?' has-memo':'')+'" data-mkey="'+esc(key)+'" data-container="view-list" title="チケット情報・メモ">📝</button>'
+      +'<button class="memo-toggle-btn'+(isMemoOpen?' active':hasMemo?' has-memo':'')+'" data-mkey="'+esc(key)+'" title="チケット情報・メモ">🎫</button>'
       +'<a class="gcal-icon" href="'+gcalUrl(e)+'" target="_blank" rel="noopener" title="Googleカレンダーに追加">📅</a>'
       +link
       +'</div>'
       +'</div>';
   }).join('');
 }
-
 function bindStatusBtns(container){
   container.querySelectorAll('.sbtn').forEach(function(btn){
     btn.addEventListener('click',function(){
@@ -445,8 +461,7 @@ function bindStatusBtns(container){
       eventStatus[key]=eventStatus[key]===s?null:s;
       if(!eventStatus[key])delete eventStatus[key];
       saveEventStatus();saveFavToFirestore();
-      // FIX2: ステータス変更後は現在の表示を再描画(キャッシュは消さない)
-      var items=searchActive?searchResults.map(function(item){return Object.assign({},item,{_fav:item.artist||searchQuery});}):getCurrentList();
+      var items=searchActive?searchResults.map(function(i){return Object.assign({},i,{_fav:i.artist||searchQuery});}):getCurrentList();
       var listEl=document.getElementById('view-list');
       if(listEl){listEl.innerHTML=renderResultsHTML(items);bindStatusBtns(listEl);}
       if(currentSubtab==='calendar')renderCalendar();
@@ -460,34 +475,71 @@ function bindStatusBtns(container){
 // ============================================================
 function renderStatusFilterBar(){
   var el=document.getElementById('status-filter-bar');if(!el)return;
-  var filters=[{id:'all',label:'すべて'},{id:'ki',label:'⭐ 気になる'},{id:'yo',label:'🎧 参加予定'},{id:'ka',label:'🎵 参加'}];
-  el.innerHTML=filters.map(function(f){
-    return '<button class="sfbtn'+(statusFilter===f.id?' active':'')+'" data-sf="'+f.id+'">'+f.label+'</button>';
-  }).join('');
-  el.querySelectorAll('.sfbtn').forEach(function(btn){
-    btn.addEventListener('click',function(){
-      statusFilter=btn.dataset.sf;renderStatusFilterBar();updateMainView();
-    });
+  [{id:'all',label:'すべて'},{id:'ki',label:'⭐ 気になる'},{id:'yo',label:'🎧 参加予定'},{id:'ka',label:'🎵 参加'}].forEach(function(f){
+    var btn=document.createElement('button');
+    btn.className='sfbtn'+(statusFilter===f.id?' active':'');
+    btn.textContent=f.label;
+    btn.addEventListener('click',function(){statusFilter=f.id;renderStatusFilterBar();updateMainView();});
+    el.appendChild(btn);
   });
+}
+function updateStatusFilterBar(){
+  var el=document.getElementById('status-filter-bar');if(!el)return;
+  el.innerHTML='';renderStatusFilterBar();
 }
 
 // ============================================================
 // RENDERING – CALENDAR
 // ============================================================
+function getTicketDays(){
+  var days={};
+  Object.keys(eventMemo).forEach(function(mkey){
+    var parts=mkey.split('__');
+    var artist=parts[1]||'';
+    var memo=eventMemo[mkey]||{};
+    // 申込期間
+    if(memo.ticketStart||memo.ticketEnd){
+      var startStr=memo.ticketStart||memo.ticketEnd;
+      var endStr=memo.ticketEnd||memo.ticketStart;
+      var cur=new Date(startStr+'T00:00:00');
+      var endD=new Date(endStr+'T00:00:00');
+      while(cur<=endD){
+        if(cur.getFullYear()===calYear&&cur.getMonth()===calMonth){
+          var d=cur.getDate();
+          if(!days[d])days[d]=[];
+          var isStart=cur.toISOString().slice(0,10)===memo.ticketStart;
+          var isEnd=cur.toISOString().slice(0,10)===memo.ticketEnd;
+          days[d].push({type:'ticket',artist:artist,isStart:isStart,isEnd:isEnd});
+        }
+        cur.setDate(cur.getDate()+1);
+      }
+    }
+    // 発表日
+    if(memo.announceDate){
+      var ad=new Date(memo.announceDate+'T00:00:00');
+      if(ad.getFullYear()===calYear&&ad.getMonth()===calMonth){
+        var dd=ad.getDate();
+        if(!days[dd])days[dd]=[];
+        days[dd].push({type:'announce',artist:artist});
+      }
+    }
+  });
+  return days;
+}
+
 function renderCalendar(){
   var el=document.getElementById('view-calendar');if(!el)return;
-  var items=getCurrentList()||[];
   var evByDay={};
-  items.forEach(function(e){
+  (getCurrentList()||[]).forEach(function(e){
     var key=statusKey(e);var st=eventStatus[key];if(!st)return;
     var p=(e.date||'').split('-');
     if(parseInt(p[0])===calYear&&parseInt(p[1])-1===calMonth){
       var day=parseInt(p[2]);
       if(!evByDay[day])evByDay[day]=[];
-      var mk=statusKey(e);var em=eventMemo[mk]||{};
-      evByDay[day].push({name:e.artist||e._fav||'',st:st,key:mk,memo:em});
+      evByDay[day].push({name:e.artist||e._fav||'',st:st});
     }
   });
+  var ticketDays=calShowTicket?getTicketDays():{};
   var first=new Date(calYear,calMonth,1);
   var last=new Date(calYear,calMonth+1,0);
   var startDow=(first.getDay()+6)%7;
@@ -499,13 +551,14 @@ function renderCalendar(){
     +'<span>'+calYear+'年'+(calMonth+1)+'月</span>'
     +'<button id="cal-next">＞</button>'
     +'</div>'
-    +'<div class="cal-toolbar">'
-    +'<button id="cal-ticket-toggle" class="cal-ticket-btn">🎫 チケット情報を表示</button>'
-    +'</div>'
+    +'<div class="cal-legend-row">'
     +'<div class="cal-legend">'
     +'<span class="cal-legend-item ev-ki">⭐ 気になる</span>'
     +'<span class="cal-legend-item ev-yo">🎧 参加予定</span>'
     +'<span class="cal-legend-item ev-ka">🎵 参加</span>'
+    +(calShowTicket?'<span class="cal-legend-item ev-ticket">🎟 申込期間</span><span class="cal-legend-item ev-announce">📣 発表日</span>':'')
+    +'</div>'
+    +'<button id="cal-ticket-toggle" class="cal-ticket-btn'+(calShowTicket?' active':'')+'">🎫 チケット</button>'
     +'</div>'
     +'<div class="cal-grid">';
   days.forEach(function(d){html+='<div class="cal-dow">'+d+'</div>';});
@@ -514,6 +567,10 @@ function renderCalendar(){
     var isToday=(today.getFullYear()===calYear&&today.getMonth()===calMonth&&today.getDate()===d);
     html+='<div class="cal-cell'+(isToday?' today':'')+'"><div class="cal-num">'+d+'</div>';
     (evByDay[d]||[]).forEach(function(ev){html+='<span class="cal-badge '+STATUS_CLS[ev.st]+'">'+STATUS_EMOJI[ev.st]+' '+esc(ev.name)+'</span>';});
+    (ticketDays[d]||[]).forEach(function(t){
+      if(t.type==='ticket')html+='<span class="cal-badge ev-ticket">🎟 '+esc(t.artist)+(t.isStart?' 開始':t.isEnd?' 終了':'')+'</span>';
+      if(t.type==='announce')html+='<span class="cal-badge ev-announce">📣 '+esc(t.artist)+' 発表</span>';
+    });
     html+='</div>';
   }
   var remain=(7-(startDow+last.getDate())%7)%7;
@@ -524,24 +581,17 @@ function renderCalendar(){
   document.getElementById('cal-next').addEventListener('click',function(){calMonth++;if(calMonth>11){calMonth=0;calYear++;}renderCalendar();});
   document.getElementById('cal-today').addEventListener('click',function(){calYear=new Date().getFullYear();calMonth=new Date().getMonth();renderCalendar();});
   document.getElementById('export-ics-btn').addEventListener('click',exportIcs);
-  var ticketToggleBtn=document.getElementById('cal-ticket-toggle');
-  if(ticketToggleBtn){
-    ticketToggleBtn.textContent=calShowTicket?'🎫 チケット情報を非表示':'🎫 チケット情報を表示';
-    ticketToggleBtn.classList.toggle('active',calShowTicket);
-    ticketToggleBtn.addEventListener('click',function(){calShowTicket=!calShowTicket;renderCalendar();});
-  }
+  document.getElementById('cal-ticket-toggle').addEventListener('click',function(){calShowTicket=!calShowTicket;renderCalendar();});
 }
 
 // ============================================================
-// MAIN VIEW  (FIX3: searchActiveのとき searchResults を使う)
+// MAIN VIEW
 // ============================================================
 function updateMainView(){
   var listEl=document.getElementById('view-list');
-  var items=searchActive
-    ?searchResults.map(function(item){return Object.assign({},item,{_fav:item.artist||searchQuery});})
-    :getCurrentList();
+  var items=searchActive?searchResults.map(function(i){return Object.assign({},i,{_fav:i.artist||searchQuery});}):getCurrentList();
   if(listEl){listEl.innerHTML=renderResultsHTML(items);bindStatusBtns(listEl);}
-  renderStatusFilterBar();
+  updateStatusFilterBar();
   if(searchActive){
     document.getElementById('filter-label').textContent='検索結果: '+searchQuery;
     document.getElementById('refresh-btn').textContent='✕ 一覧に戻る';
@@ -639,30 +689,24 @@ async function handleRefresh(){
     var targets=selected==='ALL'?favorites:[selected];
     for(var i=0;i<targets.length;i++){
       var name=targets[i];
-      // FIX2: キャッシュ更新時にステータスは一切触らない
-      cache[name]={items:await fetchEvents(name,name),at:new Date().toISOString()};
+      var items=await fetchEvents(name,name);
+      cache[name]={items:deduplicateItems(items),at:new Date().toISOString()};
     }
     saveCache();updateMainView();hideStatus('status-msg');
   }catch(e){showStatus('status-msg',e.message,true);}
   finally{btn.disabled=false;}
 }
-
-// FIX3: 検索はsearchResultsに入れてupdateMainViewで描画
 async function handleSearch(inputId,statusId,resultId){
   var q=document.getElementById(inputId).value.trim();if(!q)return;
   showStatus(statusId,'検索中...',false);
   try{
-    var r=await fetchEvents(q,null);
+    var r=deduplicateItems(await fetchEvents(q,null));
     if(resultId){
-      // スマホ検索タブはそのまま結果を入れる
       var el=document.getElementById(resultId);
-      var items=r.map(function(item){return Object.assign({},item,{_fav:item.artist||q});});
+      var items=r.map(function(i){return Object.assign({},i,{_fav:i.artist||q});});
       el.innerHTML=renderResultsHTML(items);bindStatusBtns(el);
     }else{
-      // PCはsearchResultsに入れてupdateMainViewに任せる
-      searchResults=r;searchQuery=q;searchActive=true;
-      openMemoKey=null;
-      updateMainView();
+      searchResults=r;searchQuery=q;searchActive=true;openMemoKey=null;updateMainView();
     }
     hideStatus(statusId);
   }catch(e){showStatus(statusId,e.message,true);}
@@ -683,6 +727,7 @@ function switchMobileView(name){
 // INIT
 // ============================================================
 function init(){
+  migrateKeys();
   var savedFb=getFbConfig();if(savedFb)initFirebase(savedFb);
   setupSettings('pc');setupSettings('m');
   updateFavLists();renderStatusFilterBar();updateMainView();
