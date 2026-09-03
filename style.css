@@ -258,3 +258,16 @@ select{background:var(--bg-input);border:1px solid var(--border);color:var(--tex
 .memo-save-btn{align-self:flex-end;font-size:12px;padding:4px 12px;margin-top:2px;}
 .memo-summary{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px;}
 .memo-summary span{font-size:12px;color:var(--text-secondary);background:var(--bg-panel);border-radius:4px;padding:2px 7px;}
+
+/* ---- result-item: align top so memo panel expands naturally ---- */
+.result-item{align-items:flex-start !important;}
+.result-right{align-self:flex-start;}
+
+/* ---- calendar toolbar & ticket toggle ---- */
+.cal-toolbar{display:flex;justify-content:flex-end;margin-bottom:8px;}
+.cal-ticket-btn{background:none;border:0.5px solid var(--border);border-radius:var(--radius);padding:5px 11px;font-size:13px;font-family:var(--font);cursor:pointer;color:var(--text-secondary);}
+.cal-ticket-btn:hover{background:var(--bg-hover);}
+.cal-ticket-btn.active{background:var(--info-soft);color:var(--info);border-color:var(--info);}
+
+/* ---- calendar memo lines ---- */
+.cal-memo-line{display:block;font-size:10px;color:var(--text-tertiary);padding:0 4px 1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
