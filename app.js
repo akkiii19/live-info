@@ -167,10 +167,27 @@ function combinedAll(){
   favorites.forEach(function(name){var e=cache[name];if(e&&e.items)e.items.forEach(function(item){all.push(Object.assign({},item,{_fav:name}));});});
   return all.sort(function(a,b){return(a.date||'').localeCompare(b.date||'');});
 }
+function getStatusOnlyList(){
+  // キャッシュがない場合にステータス設定済みイベントをキーから復元して表示する
+  var items=[];
+  Object.keys(eventStatus).forEach(function(key){
+    if(!eventStatus[key])return;
+    var parts=key.split('__');
+    if(parts.length<3)return;
+    var date=parts[0],artist=parts[1],title=parts.slice(2).join('__');
+    if(selected!=='ALL'&&artist!==selected)return;
+    items.push({date:date,artist:artist,title:title,source:'',_fav:artist,_statusOnly:true});
+  });
+  return items.sort(function(a,b){return(a.date||'').localeCompare(b.date||'');});
+}
 function getCurrentList(){
-  if(selected==='ALL'){return favorites.some(function(n){return!!cache[n];})?combinedAll():null;}
+  if(selected==='ALL'){
+    if(favorites.some(function(n){return!!cache[n];}))return combinedAll();
+    var sl=getStatusOnlyList();return sl.length?sl:null;
+  }
   var e=cache[selected];
-  return e&&e.items?e.items.map(function(item){return Object.assign({},item,{_fav:selected});}):null;
+  if(e&&e.items)return e.items.map(function(item){return Object.assign({},item,{_fav:selected});});
+  var sl2=getStatusOnlyList();return sl2.length?sl2:null;
 }
 function gcalUrl(e){
   var d=(e.date||'').replace(/-/g,'');
@@ -331,9 +348,12 @@ function bindDragDrop(container){
 // ============================================================
 function renderResultsHTML(items){
   if(items===null)return '<p class="empty-msg">「更新」を押すと最新の出演情報を取得します</p>';
+  var hasStatusOnly=items.length&&items[0]&&items[0]._statusOnly;
+  var notice=hasStatusOnly?'<p class="status-only-notice">📋 ステータス設定済みのイベントを表示しています。最新情報は「更新」を押してください</p>':'';
+
   var filtered=statusFilter==='all'?items:items.filter(function(e){return eventStatus[statusKey(e)]===statusFilter;});
-  if(!filtered.length)return '<p class="empty-msg">該当するイベントがありません</p>';
-  return filtered.map(function(e){
+  if(!filtered.length)return notice+'<p class="empty-msg">該当するイベントがありません</p>';
+  return notice+filtered.map(function(e){
     var d=dateParts(e.date);
     var key=statusKey(e);
     var st=eventStatus[key]||null;
