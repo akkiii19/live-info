@@ -246,3 +246,15 @@ select{background:var(--bg-input);border:1px solid var(--border);color:var(--tex
 
 /* ---- status only notice ---- */
 .status-only-notice{font-size:13px;color:var(--text-secondary);background:var(--bg-panel);border:1px solid var(--border);border-radius:var(--radius);padding:8px 12px;margin-bottom:12px;}
+
+/* ---- memo panel ---- */
+.memo-toggle-btn{border:0.5px solid var(--border);background:none;border-radius:var(--border-radius-md);padding:2px 5px;font-size:13px;cursor:pointer;color:var(--text-tertiary);line-height:1;}
+.memo-toggle-btn:hover,.memo-toggle-btn.active{background:var(--info-soft);color:var(--info);}
+.memo-toggle-btn.has-memo{color:var(--accent);border-color:var(--accent-dim);}
+.memo-panel{margin-top:8px;padding:10px;background:var(--bg-panel);border-radius:var(--radius);border:1px solid var(--border);display:flex;flex-direction:column;gap:6px;}
+.memo-row{display:flex;flex-direction:column;gap:3px;}
+.memo-label{font-size:11px;color:var(--text-tertiary);}
+.memo-input{font-size:13px;padding:6px 9px;}
+.memo-save-btn{align-self:flex-end;font-size:12px;padding:4px 12px;margin-top:2px;}
+.memo-summary{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px;}
+.memo-summary span{font-size:12px;color:var(--text-secondary);background:var(--bg-panel);border-radius:4px;padding:2px 7px;}
