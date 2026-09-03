@@ -4,7 +4,7 @@
 // ============================================================
 // STATE & CONSTANTS
 // ============================================================
-var ST={FAV:'li_fav',KEY:'li_apikey',CACHE:'li_cache',SEL:'li_sel',FB:'li_fb',MODEL:'li_model',ARTIST_INFO:'li_artist_info',TICKET_SITES:'li_ticket_sites',DOMESTIC:'li_domestic',EVENT_STATUS:'li_event_status'};
+var ST={FAV:'li_fav',KEY:'li_apikey',CACHE:'li_cache',SEL:'li_sel',FB:'li_fb',MODEL:'li_model',ARTIST_INFO:'li_artist_info',TICKET_SITES:'li_ticket_sites',DOMESTIC:'li_domestic',EVENT_STATUS:'li_event_status',EVENT_MEMO:'li_event_memo'};
 var MODELS=['gemini-3.5-flash','gemini-3-flash-preview','gemini-3.1-flash-lite','gemini-2.5-pro','gemini-2.5-flash','gemini-2.5-flash-lite'];
 var TICKET_SITE_LIST=[
   {id:'eplus',name:'e+',domain:'eplus.jp'},
@@ -22,6 +22,7 @@ var artistInfo=loadJSON(ST.ARTIST_INFO,{});
 var selectedTicketSites=loadJSON(ST.TICKET_SITES,[]);
 var domesticOnly=localStorage.getItem(ST.DOMESTIC)==='true';
 var eventStatus=loadJSON(ST.EVENT_STATUS,{});
+var eventMemo=loadJSON(ST.EVENT_MEMO,{});
 var selected=localStorage.getItem(ST.SEL)||'ALL';
 var cache=loadJSON(ST.CACHE,{});
 var MODEL=localStorage.getItem(ST.MODEL)||'gemini-2.5-flash';
@@ -37,6 +38,7 @@ var currentUser=null;
 var dragIndex=-1;
 var editingArtist=null;
 var statusFilter='all';
+var openMemoKey=null;
 
 // ============================================================
 // STORAGE
@@ -48,13 +50,14 @@ function saveSelected(){localStorage.setItem(ST.SEL,selected);}
 function saveArtistInfo(){localStorage.setItem(ST.ARTIST_INFO,JSON.stringify(artistInfo));}
 function saveTicketSites(){localStorage.setItem(ST.TICKET_SITES,JSON.stringify(selectedTicketSites));}
 function saveEventStatus(){localStorage.setItem(ST.EVENT_STATUS,JSON.stringify(eventStatus));}
+function saveEventMemo(){localStorage.setItem(ST.EVENT_MEMO,JSON.stringify(eventMemo));}
 function getApiKey(){return localStorage.getItem(ST.KEY)||'';}
 function setApiKey(v){localStorage.setItem(ST.KEY,v);}
 function getFbConfig(){return loadJSON(ST.FB,null);}
 function setFbConfig(v){localStorage.setItem(ST.FB,JSON.stringify(v));}
 
 // ============================================================
-// EVENT STATUS KEY
+// EVENT STATUS/MEMO KEY
 // ============================================================
 function statusKey(e){return (e.date||'')+'__'+(e.artist||e._fav||'')+'__'+(e.title||'');}
 
@@ -79,7 +82,7 @@ function signInUser(){if(!fbReady)return;var p=new firebase.auth.GoogleAuthProvi
 function signOutUser(){if(!fbReady)return;firebase.auth().signOut();}
 function saveFavToFirestore(){
   if(!fbReady||!currentUser)return;
-  firebase.firestore().collection('users').doc(currentUser.uid).set({favorites:favorites,artistInfo:artistInfo,eventStatus:eventStatus},{merge:true}).catch(console.error);
+  firebase.firestore().collection('users').doc(currentUser.uid).set({favorites:favorites,artistInfo:artistInfo,eventStatus:eventStatus,eventMemo:eventMemo},{merge:true}).catch(console.error);
 }
 function loadFavFromFirestore(){
   if(!fbReady||!currentUser)return;
@@ -89,6 +92,7 @@ function loadFavFromFirestore(){
       if(d.favorites){favorites=d.favorites;saveFav();}
       if(d.artistInfo){artistInfo=d.artistInfo;saveArtistInfo();}
       if(d.eventStatus){eventStatus=d.eventStatus;saveEventStatus();}
+      if(d.eventMemo){eventMemo=d.eventMemo;saveEventMemo();}
       updateFavLists();updateMainView();
     }
   }).catch(console.error);
@@ -167,28 +171,47 @@ function combinedAll(){
   favorites.forEach(function(name){var e=cache[name];if(e&&e.items)e.items.forEach(function(item){all.push(Object.assign({},item,{_fav:name}));});});
   return all.sort(function(a,b){return(a.date||'').localeCompare(b.date||'');});
 }
+
+// FIX1: getStatusOnlyList - ALLのとき全ステータス済みを返す
 function getStatusOnlyList(){
-  // キャッシュがない場合にステータス設定済みイベントをキーから復元して表示する
   var items=[];
+  var seen={};
   Object.keys(eventStatus).forEach(function(key){
     if(!eventStatus[key])return;
     var parts=key.split('__');
     if(parts.length<3)return;
     var date=parts[0],artist=parts[1],title=parts.slice(2).join('__');
+    // selected==='ALL'なら全部、それ以外はアーティストが一致するもの
     if(selected!=='ALL'&&artist!==selected)return;
+    if(seen[key])return;
+    seen[key]=true;
     items.push({date:date,artist:artist,title:title,source:'',_fav:artist,_statusOnly:true});
   });
   return items.sort(function(a,b){return(a.date||'').localeCompare(b.date||'');});
 }
+
 function getCurrentList(){
   if(selected==='ALL'){
-    if(favorites.some(function(n){return!!cache[n];}))return combinedAll();
-    var sl=getStatusOnlyList();return sl.length?sl:null;
+    var hasCached=favorites.some(function(n){return!!cache[n];});
+    var combined=hasCached?combinedAll():[];
+    // ステータス済みでキャッシュにないものを補完
+    var statusOnly=getStatusOnlyList();
+    var combinedKeys={};
+    combined.forEach(function(e){combinedKeys[statusKey(e)]=true;});
+    statusOnly.forEach(function(e){if(!combinedKeys[statusKey(e)])combined.push(e);});
+    combined.sort(function(a,b){return(a.date||'').localeCompare(b.date||'');});
+    return combined.length?combined:null;
   }
   var e=cache[selected];
-  if(e&&e.items)return e.items.map(function(item){return Object.assign({},item,{_fav:selected});});
-  var sl2=getStatusOnlyList();return sl2.length?sl2:null;
+  var items=e&&e.items?e.items.map(function(item){return Object.assign({},item,{_fav:selected});}):[];
+  // ステータス済みでキャッシュにないものを補完
+  var itemKeys={};
+  items.forEach(function(e){itemKeys[statusKey(e)]=true;});
+  getStatusOnlyList().forEach(function(e){if(!itemKeys[statusKey(e)])items.push(e);});
+  items.sort(function(a,b){return(a.date||'').localeCompare(b.date||'');});
+  return items.length?items:null;
 }
+
 function gcalUrl(e){
   var d=(e.date||'').replace(/-/g,'');
   return 'https://calendar.google.com/calendar/render?action=TEMPLATE'
@@ -202,39 +225,32 @@ function gcalUrl(e){
 // ============================================================
 function exportIcs(){
   var items=[];
-  var list=getCurrentList()||combinedAll();
-  list.forEach(function(e){
-    var key=statusKey(e);
-    if(eventStatus[key]){items.push(e);}
-  });
+  var list=getCurrentList()||[];
+  list.forEach(function(e){var k=statusKey(e);if(eventStatus[k])items.push(e);});
   if(!items.length){alert('ステータスを設定したイベントがありません');return;}
   var lines=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Live Info//JP'];
   items.forEach(function(e){
     var d=(e.date||'').replace(/-/g,'');
-    var uid=d+'-'+Math.random().toString(36).slice(2)+'@liveinfo';
     lines.push('BEGIN:VEVENT');
-    lines.push('UID:'+uid);
+    lines.push('UID:'+d+'-'+Math.random().toString(36).slice(2)+'@liveinfo');
     lines.push('DTSTART;VALUE=DATE:'+d);
     lines.push('DTEND;VALUE=DATE:'+d);
     lines.push('SUMMARY:'+(e.artist||e._fav||'')+' / '+(e.title||''));
-    lines.push('DESCRIPTION:'+STATUS_EMOJI[eventStatus[statusKey(e)]]+' '+(STATUS_LABEL[eventStatus[statusKey(e)]]||''));
+    var st=eventStatus[statusKey(e)];
+    lines.push('DESCRIPTION:'+STATUS_EMOJI[st]+' '+(STATUS_LABEL[st]||''));
     lines.push('END:VEVENT');
   });
   lines.push('END:VCALENDAR');
   var blob=new Blob([lines.join('\r\n')],{type:'text/calendar'});
   var a=document.createElement('a');
-  a.href=URL.createObjectURL(blob);
-  a.download='liveinfo.ics';
-  a.click();
+  a.href=URL.createObjectURL(blob);a.download='liveinfo.ics';a.click();
 }
 
 // ============================================================
 // RENDERING – FAV LIST
 // ============================================================
 function renderFavListHTML(){
-  var html='<div class="fav-wrap">'
-    +'<button class="fav-item all-item'+(selected==='ALL'?' active':'')+'" data-fav="ALL">ALL</button>'
-    +'</div>';
+  var html='<div class="fav-wrap"><button class="fav-item all-item'+(selected==='ALL'?' active':'')+'" data-fav="ALL">ALL</button></div>';
   favorites.forEach(function(name,i){
     var info=artistInfo[name]||{};
     var hasInfo=info.official||info.x||(info.other&&info.other.some(function(u){return!!u;}));
@@ -263,8 +279,7 @@ function renderFavListHTML(){
 function updateFavLists(){
   ['fav-list','fav-list-m'].forEach(function(id){
     var el=document.getElementById(id);if(!el)return;
-    el.innerHTML=renderFavListHTML();
-    bindFavClicks(el);bindDragDrop(el);
+    el.innerHTML=renderFavListHTML();bindFavClicks(el);bindDragDrop(el);
   });
 }
 function bindFavClicks(container){
@@ -344,28 +359,77 @@ function bindDragDrop(container){
 }
 
 // ============================================================
+// RENDERING – MEMO PANEL
+// ============================================================
+function renderMemoPanelHTML(key,memo){
+  memo=memo||{};
+  return '<div class="memo-panel" data-mkey="'+esc(key)+'">'
+    +'<div class="memo-row"><label class="memo-label">チケット申込期間</label><input class="memo-input" data-field="ticketPeriod" placeholder="例: 6/1(日) 先着受付" value="'+esc(memo.ticketPeriod||'')+'"></div>'
+    +'<div class="memo-row"><label class="memo-label">抽選結果発表</label><input class="memo-input" data-field="lotteryResult" placeholder="例: 6/10(火) 発表" value="'+esc(memo.lotteryResult||'')+'"></div>'
+    +'<div class="memo-row"><label class="memo-label">チケット代金</label><input class="memo-input" data-field="price" placeholder="例: ¥7,800" value="'+esc(memo.price||'')+'"></div>'
+    +'<div class="memo-row"><label class="memo-label">メモ</label><input class="memo-input" data-field="note" placeholder="自由メモ" value="'+esc(memo.note||'')+'"></div>'
+    +'<button class="memo-save-btn" data-mkey="'+esc(key)+'">保存</button>'
+    +'</div>';
+}
+function bindMemoPanels(container){
+  container.querySelectorAll('.memo-save-btn').forEach(function(btn){
+    btn.addEventListener('click',function(){
+      var key=btn.dataset.mkey;
+      var panel=btn.closest('.memo-panel');
+      var memo={};
+      panel.querySelectorAll('.memo-input').forEach(function(input){memo[input.dataset.field]=input.value.trim();});
+      eventMemo[key]=memo;saveEventMemo();saveFavToFirestore();
+      flash(btn,'保存しました ✓','保存');
+    });
+  });
+  container.querySelectorAll('.memo-toggle-btn').forEach(function(btn){
+    btn.addEventListener('click',function(){
+      var key=btn.dataset.mkey;
+      openMemoKey=openMemoKey===key?null:key;
+      // re-render only the list area
+      var listEl=document.getElementById(btn.dataset.container||'view-list');
+      var items=searchActive?searchResults.map(function(item){return Object.assign({},item,{_fav:item.artist||searchQuery});}):getCurrentList();
+      if(listEl){listEl.innerHTML=renderResultsHTML(items);bindStatusBtns(listEl);}
+    });
+  });
+}
+
+// ============================================================
 // RENDERING – RESULTS
 // ============================================================
 function renderResultsHTML(items){
   if(items===null)return '<p class="empty-msg">「更新」を押すと最新の出演情報を取得します</p>';
-  var hasStatusOnly=items.length&&items[0]&&items[0]._statusOnly;
-  var notice=hasStatusOnly?'<p class="status-only-notice">📋 ステータス設定済みのイベントを表示しています。最新情報は「更新」を押してください</p>':'';
-
   var filtered=statusFilter==='all'?items:items.filter(function(e){return eventStatus[statusKey(e)]===statusFilter;});
-  if(!filtered.length)return notice+'<p class="empty-msg">該当するイベントがありません</p>';
-  return notice+filtered.map(function(e){
+  if(!filtered.length)return '<p class="empty-msg">該当するイベントがありません</p>';
+  return filtered.map(function(e){
     var d=dateParts(e.date);
     var key=statusKey(e);
     var st=eventStatus[key]||null;
-    var link=e.source?'<a class="result-link" href="'+esc(e.source)+'" target="_blank" rel="noopener">詳細 ↗</a>':'<span class="result-link-placeholder"></span>';
+    var memo=eventMemo[key]||{};
+    var hasMemo=memo.ticketPeriod||memo.lotteryResult||memo.price||memo.note;
+    var isMemoOpen=openMemoKey===key;
+    var link=e.source?'<a class="result-link" href="'+esc(e.source)+'" target="_blank" rel="noopener">詳細 ↗</a>':'';
+    var memoSummary=hasMemo&&!isMemoOpen
+      ?'<div class="memo-summary">'
+        +(memo.ticketPeriod?'<span>🎟 '+esc(memo.ticketPeriod)+'</span>':'')
+        +(memo.lotteryResult?'<span>🎰 '+esc(memo.lotteryResult)+'</span>':'')
+        +(memo.price?'<span>💴 '+esc(memo.price)+'</span>':'')
+        +(memo.note?'<span>📝 '+esc(memo.note)+'</span>':'')
+        +'</div>':''
     return '<div class="result-item">'
       +'<div class="date-badge"><div class="yr">'+d.yr+'</div><div class="mon">'+d.mon+'</div><div class="day">'+d.day+'</div></div>'
-      +'<div class="result-info"><p class="artist">'+esc(e.artist||e._fav||'')+'</p><p class="title">'+esc(e.title||'')+'</p></div>'
+      +'<div class="result-info">'
+      +'<p class="artist">'+esc(e.artist||e._fav||'')+'</p>'
+      +'<p class="title">'+esc(e.title||'')+'</p>'
+      +memoSummary
+      +(isMemoOpen?renderMemoPanelHTML(key,memo):'')
+      +'</div>'
       +'<div class="result-right">'
       +'<button class="sbtn ki'+(st==='ki'?' active':'')+'" data-key="'+esc(key)+'" data-s="ki">⭐気になる</button>'
       +'<button class="sbtn yo'+(st==='yo'?' active':'')+'" data-key="'+esc(key)+'" data-s="yo">📋参加予定</button>'
       +'<button class="sbtn ka'+(st==='ka'?' active':'')+'" data-key="'+esc(key)+'" data-s="ka">🎫参加</button>'
       +'<div class="divider-v"></div>'
+      +'<button class="memo-toggle-btn'+(isMemoOpen?' active':hasMemo?' has-memo':'')+'" data-mkey="'+esc(key)+'" data-container="view-list" title="チケット情報・メモ">📝</button>'
       +'<a class="gcal-icon" href="'+gcalUrl(e)+'" target="_blank" rel="noopener" title="Googleカレンダーに追加">📅</a>'
       +link
       +'</div>'
@@ -376,37 +440,32 @@ function renderResultsHTML(items){
 function bindStatusBtns(container){
   container.querySelectorAll('.sbtn').forEach(function(btn){
     btn.addEventListener('click',function(){
-      var key=btn.dataset.key;
-      var s=btn.dataset.s;
+      var key=btn.dataset.key;var s=btn.dataset.s;
       eventStatus[key]=eventStatus[key]===s?null:s;
       if(!eventStatus[key])delete eventStatus[key];
       saveEventStatus();saveFavToFirestore();
-      updateMainView();
+      // FIX2: ステータス変更後は現在の表示を再描画(キャッシュは消さない)
+      var items=searchActive?searchResults.map(function(item){return Object.assign({},item,{_fav:item.artist||searchQuery});}):getCurrentList();
+      var listEl=document.getElementById('view-list');
+      if(listEl){listEl.innerHTML=renderResultsHTML(items);bindStatusBtns(listEl);}
       if(currentSubtab==='calendar')renderCalendar();
     });
   });
+  bindMemoPanels(container);
 }
 
 // ============================================================
 // STATUS FILTER BAR
 // ============================================================
 function renderStatusFilterBar(){
-  var el=document.getElementById('status-filter-bar');
-  if(!el)return;
-  var filters=[
-    {id:'all',label:'すべて'},
-    {id:'ki',label:'⭐ 気になる'},
-    {id:'yo',label:'📋 参加予定'},
-    {id:'ka',label:'🎫 参加'}
-  ];
+  var el=document.getElementById('status-filter-bar');if(!el)return;
+  var filters=[{id:'all',label:'すべて'},{id:'ki',label:'⭐ 気になる'},{id:'yo',label:'📋 参加予定'},{id:'ka',label:'🎫 参加'}];
   el.innerHTML=filters.map(function(f){
     return '<button class="sfbtn'+(statusFilter===f.id?' active':'')+'" data-sf="'+f.id+'">'+f.label+'</button>';
   }).join('');
   el.querySelectorAll('.sfbtn').forEach(function(btn){
     btn.addEventListener('click',function(){
-      statusFilter=btn.dataset.sf;
-      renderStatusFilterBar();
-      updateMainView();
+      statusFilter=btn.dataset.sf;renderStatusFilterBar();updateMainView();
     });
   });
 }
@@ -419,9 +478,7 @@ function renderCalendar(){
   var items=getCurrentList()||[];
   var evByDay={};
   items.forEach(function(e){
-    var key=statusKey(e);
-    var st=eventStatus[key];
-    if(!st)return;
+    var key=statusKey(e);var st=eventStatus[key];if(!st)return;
     var p=(e.date||'').split('-');
     if(parseInt(p[0])===calYear&&parseInt(p[1])-1===calMonth){
       var day=parseInt(p[2]);
@@ -456,8 +513,7 @@ function renderCalendar(){
   }
   var remain=(7-(startDow+last.getDate())%7)%7;
   for(var r=1;r<=remain;r++){html+='<div class="cal-cell other-month"><div class="cal-num">'+r+'</div></div>';}
-  html+='</div>'
-    +'<button class="export-ics-btn" id="export-ics-btn">📥 チェック済みを .ics でエクスポート</button>';
+  html+='</div><button class="export-ics-btn" id="export-ics-btn">📥 チェック済みを .ics でエクスポート</button>';
   el.innerHTML=html;
   document.getElementById('cal-prev').addEventListener('click',function(){calMonth--;if(calMonth<0){calMonth=11;calYear--;}renderCalendar();});
   document.getElementById('cal-next').addEventListener('click',function(){calMonth++;if(calMonth>11){calMonth=0;calYear++;}renderCalendar();});
@@ -466,12 +522,14 @@ function renderCalendar(){
 }
 
 // ============================================================
-// MAIN VIEW
+// MAIN VIEW  (FIX3: searchActiveのとき searchResults を使う)
 // ============================================================
 function updateMainView(){
   var listEl=document.getElementById('view-list');
-  var html=renderResultsHTML(getCurrentList());
-  if(listEl){listEl.innerHTML=html;bindStatusBtns(listEl);}
+  var items=searchActive
+    ?searchResults.map(function(item){return Object.assign({},item,{_fav:item.artist||searchQuery});})
+    :getCurrentList();
+  if(listEl){listEl.innerHTML=renderResultsHTML(items);bindStatusBtns(listEl);}
   renderStatusFilterBar();
   if(searchActive){
     document.getElementById('filter-label').textContent='検索結果: '+searchQuery;
@@ -528,7 +586,7 @@ function updateLoginAreas(){
     }
   });
 }
-function flash(btn,msg,orig){btn.textContent=msg;setTimeout(function(){btn.textContent=orig;},1500);}
+function flash(btn,msg,orig){var o=orig||btn.textContent;btn.textContent=msg;setTimeout(function(){btn.textContent=o;},1500);}
 function setupSettings(sfx){
   var el=document.getElementById('settings-content-'+sfx);if(!el)return;
   el.innerHTML=buildSettingsHTML(sfx);
@@ -570,23 +628,30 @@ async function handleRefresh(){
     var targets=selected==='ALL'?favorites:[selected];
     for(var i=0;i<targets.length;i++){
       var name=targets[i];
+      // FIX2: キャッシュ更新時にステータスは一切触らない
       cache[name]={items:await fetchEvents(name,name),at:new Date().toISOString()};
     }
     saveCache();updateMainView();hideStatus('status-msg');
   }catch(e){showStatus('status-msg',e.message,true);}
   finally{btn.disabled=false;}
 }
+
+// FIX3: 検索はsearchResultsに入れてupdateMainViewで描画
 async function handleSearch(inputId,statusId,resultId){
   var q=document.getElementById(inputId).value.trim();if(!q)return;
   showStatus(statusId,'検索中...',false);
   try{
     var r=await fetchEvents(q,null);
     if(resultId){
+      // スマホ検索タブはそのまま結果を入れる
       var el=document.getElementById(resultId);
-      el.innerHTML=renderResultsHTML(r.map(function(item){return Object.assign({},item,{_fav:item.artist||q});}));
-      bindStatusBtns(el);
+      var items=r.map(function(item){return Object.assign({},item,{_fav:item.artist||q});});
+      el.innerHTML=renderResultsHTML(items);bindStatusBtns(el);
     }else{
-      searchResults=r;searchQuery=q;searchActive=true;updateMainView();
+      // PCはsearchResultsに入れてupdateMainViewに任せる
+      searchResults=r;searchQuery=q;searchActive=true;
+      openMemoKey=null;
+      updateMainView();
     }
     hideStatus(statusId);
   }catch(e){showStatus(statusId,e.message,true);}
