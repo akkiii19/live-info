@@ -13,7 +13,7 @@ var TICKET_SITE_LIST=[
   {id:'livefans',name:'LiveFans',domain:'livefans.jp'},
   {id:'zaiko',name:'ZAIKO',domain:'zaiko.io'}
 ];
-var STATUS_EMOJI={ki:'⭐',yo:'📋',ka:'🎫'};
+var STATUS_EMOJI={ki:'⭐',yo:'🎧',ka:'🎵'};
 var STATUS_LABEL={ki:'気になる',yo:'参加予定',ka:'参加'};
 var STATUS_CLS={ki:'ev-ki',yo:'ev-yo',ka:'ev-ka'};
 
@@ -39,6 +39,7 @@ var dragIndex=-1;
 var editingArtist=null;
 var statusFilter='all';
 var openMemoKey=null;
+var calShowTicket=false;
 
 // ============================================================
 // STORAGE
@@ -426,8 +427,8 @@ function renderResultsHTML(items){
       +'</div>'
       +'<div class="result-right">'
       +'<button class="sbtn ki'+(st==='ki'?' active':'')+'" data-key="'+esc(key)+'" data-s="ki">⭐気になる</button>'
-      +'<button class="sbtn yo'+(st==='yo'?' active':'')+'" data-key="'+esc(key)+'" data-s="yo">📋参加予定</button>'
-      +'<button class="sbtn ka'+(st==='ka'?' active':'')+'" data-key="'+esc(key)+'" data-s="ka">🎫参加</button>'
+      +'<button class="sbtn yo'+(st==='yo'?' active':'')+'" data-key="'+esc(key)+'" data-s="yo">🎧参加予定</button>'
+      +'<button class="sbtn ka'+(st==='ka'?' active':'')+'" data-key="'+esc(key)+'" data-s="ka">🎵参加</button>'
       +'<div class="divider-v"></div>'
       +'<button class="memo-toggle-btn'+(isMemoOpen?' active':hasMemo?' has-memo':'')+'" data-mkey="'+esc(key)+'" data-container="view-list" title="チケット情報・メモ">📝</button>'
       +'<a class="gcal-icon" href="'+gcalUrl(e)+'" target="_blank" rel="noopener" title="Googleカレンダーに追加">📅</a>'
@@ -459,7 +460,7 @@ function bindStatusBtns(container){
 // ============================================================
 function renderStatusFilterBar(){
   var el=document.getElementById('status-filter-bar');if(!el)return;
-  var filters=[{id:'all',label:'すべて'},{id:'ki',label:'⭐ 気になる'},{id:'yo',label:'📋 参加予定'},{id:'ka',label:'🎫 参加'}];
+  var filters=[{id:'all',label:'すべて'},{id:'ki',label:'⭐ 気になる'},{id:'yo',label:'🎧 参加予定'},{id:'ka',label:'🎵 参加'}];
   el.innerHTML=filters.map(function(f){
     return '<button class="sfbtn'+(statusFilter===f.id?' active':'')+'" data-sf="'+f.id+'">'+f.label+'</button>';
   }).join('');
@@ -483,7 +484,8 @@ function renderCalendar(){
     if(parseInt(p[0])===calYear&&parseInt(p[1])-1===calMonth){
       var day=parseInt(p[2]);
       if(!evByDay[day])evByDay[day]=[];
-      evByDay[day].push({name:e.artist||e._fav||'',st:st});
+      var mk=statusKey(e);var em=eventMemo[mk]||{};
+      evByDay[day].push({name:e.artist||e._fav||'',st:st,key:mk,memo:em});
     }
   });
   var first=new Date(calYear,calMonth,1);
@@ -497,10 +499,13 @@ function renderCalendar(){
     +'<span>'+calYear+'年'+(calMonth+1)+'月</span>'
     +'<button id="cal-next">＞</button>'
     +'</div>'
+    +'<div class="cal-toolbar">'
+    +'<button id="cal-ticket-toggle" class="cal-ticket-btn">🎫 チケット情報を表示</button>'
+    +'</div>'
     +'<div class="cal-legend">'
     +'<span class="cal-legend-item ev-ki">⭐ 気になる</span>'
-    +'<span class="cal-legend-item ev-yo">📋 参加予定</span>'
-    +'<span class="cal-legend-item ev-ka">🎫 参加</span>'
+    +'<span class="cal-legend-item ev-yo">🎧 参加予定</span>'
+    +'<span class="cal-legend-item ev-ka">🎵 参加</span>'
     +'</div>'
     +'<div class="cal-grid">';
   days.forEach(function(d){html+='<div class="cal-dow">'+d+'</div>';});
@@ -519,6 +524,12 @@ function renderCalendar(){
   document.getElementById('cal-next').addEventListener('click',function(){calMonth++;if(calMonth>11){calMonth=0;calYear++;}renderCalendar();});
   document.getElementById('cal-today').addEventListener('click',function(){calYear=new Date().getFullYear();calMonth=new Date().getMonth();renderCalendar();});
   document.getElementById('export-ics-btn').addEventListener('click',exportIcs);
+  var ticketToggleBtn=document.getElementById('cal-ticket-toggle');
+  if(ticketToggleBtn){
+    ticketToggleBtn.textContent=calShowTicket?'🎫 チケット情報を非表示':'🎫 チケット情報を表示';
+    ticketToggleBtn.classList.toggle('active',calShowTicket);
+    ticketToggleBtn.addEventListener('click',function(){calShowTicket=!calShowTicket;renderCalendar();});
+  }
 }
 
 // ============================================================
