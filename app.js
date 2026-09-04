@@ -160,7 +160,20 @@ function signInUser(){if(!fbReady)return;var p=new firebase.auth.GoogleAuthProvi
 function signOutUser(){if(!fbReady)return;firebase.auth().signOut();}
 function saveFavToFirestore(){
   if(!fbReady||!currentUser)return;
-  firebase.firestore().collection('users').doc(currentUser.uid).set({favorites:favorites,artistInfo:artistInfo,eventStatus:eventStatus,eventMemo:eventMemo},{merge:true}).catch(console.error);
+  firebase.firestore().collection('users').doc(currentUser.uid).set({favorites:favorites,artistInfo:artistInfo,eventMemo:eventMemo},{merge:true}).catch(console.error);
+}
+// eventStatusは個別キー単位でFirestoreを更新する(setのmerge:trueは
+// ネストしたオブジェクトの既存キーを削除できないため、消す場合は
+// FieldValue.deleteでそのキーだけをピンポイントに削除する)
+function updateStatusInFirestore(key,value){
+  if(!fbReady||!currentUser)return;
+  var updateObj={};
+  if(value===null||value===undefined){
+    updateObj['eventStatus.'+key]=firebase.firestore.FieldValue.delete();
+  }else{
+    updateObj['eventStatus.'+key]=value;
+  }
+  firebase.firestore().collection('users').doc(currentUser.uid).set(updateObj,{merge:true}).catch(console.error);
 }
 function loadFavFromFirestore(){
   if(!fbReady||!currentUser)return;
@@ -531,14 +544,16 @@ function bindStatusBtns(container){
   container.querySelectorAll('.sbtn').forEach(function(btn){
     btn.addEventListener('click',function(){
       var key=btn.dataset.key;var s=btn.dataset.s;
-      if(eventStatus[key]===s){
+      var willDelete=eventStatus[key]===s;
+      if(willDelete){
         delete eventStatus[key];
         markStatusDeleted(key);
       }else{
         eventStatus[key]=s;
         unmarkStatusDeleted(key);
       }
-      saveEventStatus();saveFavToFirestore();
+      saveEventStatus();
+      updateStatusInFirestore(key,willDelete?null:s);
       updateFavLists(); // OTHERSの表示更新
       redrawList();
       if(currentSubtab==='calendar')renderCalendar();
