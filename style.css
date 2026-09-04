@@ -127,8 +127,8 @@ button:disabled{opacity:.5;cursor:default;}
 .sbtn{border:0.5px solid var(--border);background:none;border-radius:var(--radius);padding:2px 5px;font-size:12px;font-family:var(--font);cursor:pointer;color:var(--text-tertiary);white-space:nowrap;min-width:72px;text-align:center;}
 .sbtn:hover{background:var(--bg-hover);}
 .sbtn.ki.active{background:#3a2800;color:#f0c060;border-color:#f0c060;font-weight:500;}
-.sbtn.yo.active{background:#002040;color:#85b7eb;border-color:#85b7eb;font-weight:500;}
-.sbtn.ka.active{background:#0d2200;color:#97c459;border-color:#97c459;font-weight:500;}
+.sbtn.yo.active{background:#003535;color:#40c8c8;border-color:#40c8c8;font-weight:500;}
+.sbtn.ka.active{background:#001535;color:#4a90e2;border-color:#4a90e2;font-weight:500;}
 .divider-v{width:1px;height:16px;background:var(--border);flex-shrink:0;}
 .memo-toggle-btn{border:0.5px solid var(--border);background:none;border-radius:var(--radius);padding:2px 5px;font-size:13px;cursor:pointer;color:var(--text-tertiary);line-height:1;}
 .memo-toggle-btn:hover,.memo-toggle-btn.active{background:var(--info-soft);color:var(--info);border-color:var(--info);}
@@ -166,8 +166,8 @@ button:disabled{opacity:.5;cursor:default;}
 .cal-num{font-size:11px;color:var(--text-secondary);margin-bottom:2px;}
 .cal-badge{display:block;font-size:10px;border-radius:3px;padding:1px 4px;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 .ev-ki{background:#3a2800;color:#f0c060;}
-.ev-yo{background:#002040;color:#85b7eb;}
-.ev-ka{background:#0d2200;color:#97c459;}
+.ev-yo{background:#003535;color:#40c8c8;}
+.ev-ka{background:#001535;color:#4a90e2;}
 .ev-ticket{background:#1a2a00;color:#a8d060;}
 .ev-announce{background:#2a1500;color:#f0a060;}
 .export-ics-btn{margin-top:12px;background:none;border:0.5px solid var(--border);color:var(--text-secondary);border-radius:var(--radius);padding:7px 14px;font-size:13px;font-family:var(--font);cursor:pointer;}
