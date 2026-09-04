@@ -4,7 +4,7 @@
 // ============================================================
 // STATE & CONSTANTS
 // ============================================================
-var ST={FAV:'li_fav',KEY:'li_apikey',CACHE:'li_cache',SEL:'li_sel',FB:'li_fb',MODEL:'li_model',ARTIST_INFO:'li_artist_info',TICKET_SITES:'li_ticket_sites',DOMESTIC:'li_domestic',EVENT_STATUS:'li_event_status',EVENT_MEMO:'li_event_memo',PAST_FILTER:'li_past_filter'};
+var ST={FAV:'li_fav',KEY:'li_apikey',CACHE:'li_cache',SEL:'li_sel',FB:'li_fb',MODEL:'li_model',ARTIST_INFO:'li_artist_info',TICKET_SITES:'li_ticket_sites',DOMESTIC:'li_domestic',EVENT_STATUS:'li_event_status',EVENT_MEMO:'li_event_memo',PAST_FILTER:'li_past_filter',DELETED_STATUS:'li_deleted_status'};
 var MODELS=['gemini-3.5-flash','gemini-3-flash-preview','gemini-3.1-flash-lite','gemini-2.5-pro','gemini-2.5-flash','gemini-2.5-flash-lite'];
 var TICKET_SITE_LIST=[
   {id:'eplus',name:'e+',domain:'eplus.jp'},
@@ -30,6 +30,7 @@ var selectedTicketSites=loadJSON(ST.TICKET_SITES,[]);
 var domesticOnly=localStorage.getItem(ST.DOMESTIC)==='true';
 var pastFilter=localStorage.getItem(ST.PAST_FILTER)||'future';
 var eventStatus=loadJSON(ST.EVENT_STATUS,{});
+var deletedStatusKeys=loadJSON(ST.DELETED_STATUS,{});
 var eventMemo=loadJSON(ST.EVENT_MEMO,{});
 var selected=localStorage.getItem(ST.SEL)||'ALL';
 var cache=loadJSON(ST.CACHE,{});
@@ -60,6 +61,19 @@ function saveArtistInfo(){localStorage.setItem(ST.ARTIST_INFO,JSON.stringify(art
 function saveTicketSites(){localStorage.setItem(ST.TICKET_SITES,JSON.stringify(selectedTicketSites));}
 function saveEventStatus(){localStorage.setItem(ST.EVENT_STATUS,JSON.stringify(eventStatus));}
 function saveEventMemo(){localStorage.setItem(ST.EVENT_MEMO,JSON.stringify(eventMemo));}
+function markStatusDeleted(key){
+  deletedStatusKeys[key]=Date.now();
+  localStorage.setItem(ST.DELETED_STATUS,JSON.stringify(deletedStatusKeys));
+}
+function unmarkStatusDeleted(key){
+  delete deletedStatusKeys[key];
+  localStorage.setItem(ST.DELETED_STATUS,JSON.stringify(deletedStatusKeys));
+}
+function applyTombstones(fsStatus){
+  // ローカルで削除済みのキーはFirestoreデータからも除去する
+  Object.keys(deletedStatusKeys).forEach(function(key){delete fsStatus[key];});
+  return fsStatus;
+}
 function getApiKey(){return localStorage.getItem(ST.KEY)||'';}
 function setApiKey(v){localStorage.setItem(ST.KEY,v);}
 function getFbConfig(){return loadJSON(ST.FB,null);}
@@ -155,7 +169,7 @@ function loadFavFromFirestore(){
       var d=doc.data();
       if(d.favorites){favorites=d.favorites;saveFav();}
       if(d.artistInfo){artistInfo=d.artistInfo;saveArtistInfo();}
-      if(d.eventStatus){eventStatus=d.eventStatus;saveEventStatus();}
+      if(d.eventStatus){eventStatus=applyTombstones(d.eventStatus);saveEventStatus();}
       if(d.eventMemo){eventMemo=d.eventMemo;saveEventMemo();}
       migrateKeys();updateFavLists();updateMainView();
     }
@@ -517,8 +531,13 @@ function bindStatusBtns(container){
   container.querySelectorAll('.sbtn').forEach(function(btn){
     btn.addEventListener('click',function(){
       var key=btn.dataset.key;var s=btn.dataset.s;
-      eventStatus[key]=eventStatus[key]===s?null:s;
-      if(!eventStatus[key])delete eventStatus[key];
+      if(eventStatus[key]===s){
+        delete eventStatus[key];
+        markStatusDeleted(key);
+      }else{
+        eventStatus[key]=s;
+        unmarkStatusDeleted(key);
+      }
       saveEventStatus();saveFavToFirestore();
       updateFavLists(); // OTHERSの表示更新
       redrawList();
