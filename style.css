@@ -122,7 +122,8 @@ button:disabled{opacity:.5;cursor:default;}
 .result-info .artist{font-weight:700;font-size:14px;}
 .result-info .title{font-size:13px;color:var(--text-secondary);margin-top:1px;}
 .status-only-tag{font-size:11px;color:var(--text-tertiary);}
-.result-right{display:flex;align-items:center;gap:5px;flex-shrink:0;align-self:flex-start;}
+.result-right{display:flex;flex-direction:column;gap:4px;flex-shrink:0;align-self:flex-start;}
+.btn-row1,.btn-row2{display:flex;align-items:center;gap:5px;}
 .sbtn{border:0.5px solid var(--border);background:none;border-radius:var(--radius);padding:2px 5px;font-size:12px;font-family:var(--font);cursor:pointer;color:var(--text-tertiary);white-space:nowrap;min-width:72px;text-align:center;}
 .sbtn:hover{background:var(--bg-hover);}
 .sbtn.ki.active{background:#3a2800;color:#f0c060;border-color:#f0c060;font-weight:500;}
@@ -202,3 +203,19 @@ button:disabled{opacity:.5;cursor:default;}
   .divider-v{display:none;}
 }
 @media(min-width:769px){.mobile-only{display:none !important;}}
+
+/* ---- OTHERS item ---- */
+.others-item{color:var(--text-secondary);font-style:italic;}
+.others-item.active{background:var(--info-soft);color:var(--info);font-weight:700;font-style:normal;}
+
+/* ---- archive status ---- */
+.sbtn.ar.active{background:#1a1a2e;color:#8080c0;border-color:#8080c0;font-weight:500;}
+.ev-ar{background:#1a1a2e;color:#8080c0;}
+
+/* ---- memo toggle button (チケット label) ---- */
+.memo-toggle-btn{border:0.5px solid var(--border);background:none;border-radius:var(--radius);padding:2px 6px;font-size:12px;cursor:pointer;color:var(--text-tertiary);line-height:1;white-space:nowrap;}
+.memo-toggle-btn:hover,.memo-toggle-btn.active{background:var(--info-soft);color:var(--info);border-color:var(--info);}
+.memo-toggle-btn.has-memo{color:var(--accent);border-color:var(--accent-dim);}
+
+/* ---- past filter label ---- */
+.memo-label{display:block;font-size:11px;color:var(--text-tertiary);margin-bottom:4px;}
